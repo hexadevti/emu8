@@ -153,7 +153,7 @@ matching bootloader and partition table.
 function Build-PicoCalc {
   $assets = @()
   # PicoMultiLoader app folder (tools/pml-app, PicoMultiLoader docs/apps.md): emu8/ with app.ini,
-  # icon.bmp and both .uf2 files under fixed names, so unzipping a new release over it upgrades.
+  # icon.bmp, both .uf2 files and the P4 .bin under fixed names, so unzipping a new release over it upgrades.
   $pml = Join-Path $work 'picocalc-pml\emu8'
   if (Test-Path (Split-Path $pml)) { Remove-Item -Recurse -Force (Split-Path $pml) }
   New-Item -ItemType Directory -Force $pml | Out-Null
@@ -167,13 +167,6 @@ function Build-PicoCalc {
     Write-Host "  -> $uf2"
     $assets += $uf2
   }
-  $ini = (Get-Content -Raw (Join-Path $repo 'tools\pml-app\app.ini')) -replace '(?m)^(version\s*=\s*).*$', "`${1}$Version"
-  [IO.File]::WriteAllText((Join-Path $pml 'app.ini'), $ini)   # ASCII, no BOM: the loader reads it raw
-  Copy-Item (Join-Path $repo 'tools\pml-app\icon.bmp') $pml
-  $zip = Join-Path $out "emu8-picocalc-pml-v$Version.zip"
-  New-Zip (Split-Path $pml) $zip
-  $assets += $zip
-
   # Waveshare ESP32-P4-WIFI6 in the Pico socket: same isolated P4 core as the JC1060P470, v3.x silicon
   # (ChipVariant=postv3; a prev3 build boot-loops). PicoMultiLoader's P4 loader takes plain .bin files.
   $bin = Join-Path $work 'picocalc-p4-out'
@@ -183,8 +176,17 @@ function Build-PicoCalc {
   $full = Join-Path $out "emu8-picocalc-p4-v$Version-merged.bin"
   Copy-Item (Join-Path $bin 'emu8.ino.bin') $app -Force
   Copy-Item (Join-Path $bin 'emu8.ino.merged.bin') $full -Force
+  Copy-Item (Join-Path $bin 'emu8.ino.bin') (Join-Path $pml 'emu8-p4.bin')
   Write-Host "  -> $app"; Write-Host "  -> $full"
   $assets += $app, $full
+
+  $ini = (Get-Content -Raw (Join-Path $repo 'tools\pml-app\app.ini')) -replace '(?m)^(version\s*=\s*).*$', "`${1}$Version"
+  [IO.File]::WriteAllText((Join-Path $pml 'app.ini'), $ini)   # ASCII, no BOM: the loader reads it raw
+  Copy-Item (Join-Path $repo 'tools\pml-app\icon.bmp') $pml
+  $zip = Join-Path $out "emu8-picocalc-pml-v$Version.zip"
+  New-Zip (Split-Path $pml) $zip
+  $assets += $zip
+
   return $assets
 }
 
@@ -316,11 +318,11 @@ Firmware for the **ClockworkPi PicoCalc**. Pick the file that matches the Pico m
 | ``emu8-picocalc-p4-v$Version.bin`` | Waveshare **ESP32-P4-WIFI6** (chip v3.x) — all systems |
 
 **Install on the ESP32-P4:**
-- With [PicoMultiLoader](https://github.com/hexadevti/PicoMultiLoader) for the ESP32-P4: copy ``emu8-picocalc-p4-v$Version.bin`` to the SD card (or upload it with the loader's Wi-Fi file manager, ``F4``), pick it and press ``Enter`` to flash it. From emu8, ``Ctrl``+``Shift``+``Up`` goes back to the loader.
+- With [PicoMultiLoader](https://github.com/hexadevti/PicoMultiLoader) for the ESP32-P4: unzip ``emu8-picocalc-pml-v$Version.zip`` into the root of the SD card (its ``emu8/`` folder has the P4 build too) and pick emu8 on Home. Or copy ``emu8-picocalc-p4-v$Version.bin`` to the card, pick it and press ``Enter`` to flash it. From emu8, ``Ctrl``+``Shift``+``Up`` goes back to the loader.
 - Without it: ``esptool.py --chip esp32p4 --baud 921600 write_flash 0x0 emu8-picocalc-p4-v$Version-merged.bin`` over the module's USB-C port. This replaces the loader, if you had one.
 
 **Install on a Pico / Pico 2:**
-- With [PicoMultiLoader](https://github.com/hexadevti/PicoMultiLoader): unzip ``emu8-picocalc-pml-v$Version.zip`` into the root of the SD card (it makes an ``emu8/`` folder with both builds; the loader picks the one for your Pico). emu8 then shows on Home with its icon. From emu8, ``Ctrl``+``Shift``+``Up`` goes back to the loader.
+- With [PicoMultiLoader](https://github.com/hexadevti/PicoMultiLoader): unzip ``emu8-picocalc-pml-v$Version.zip`` into the root of the SD card (it makes an ``emu8/`` folder with the Pico, Pico 2 and ESP32-P4 builds; the loader picks the one for your board). emu8 then shows on Home with its icon. From emu8, ``Ctrl``+``Shift``+``Up`` goes back to the loader.
 - With the [UF2 Loader](https://github.com/pelrun/uf2loader) (v2.4.1+): copy the ``.uf2`` into ``pico1-apps`` (Pico) or ``pico2-apps`` (Pico 2) on the SD card and pick it in the loader menu. From emu8, ``Ctrl``+``Shift``+``Up`` goes back to that menu.
 - Without it: hold **BOOTSEL** while powering on / plugging USB in, then copy the ``.uf2`` onto the ``RPI-RP2`` / ``RP2350`` drive. The board reboots into emu8 by itself. (This replaces the loader, if you had one.)
 
